@@ -1,0 +1,426 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  status          String   @default("ACTIVE")
+  timezone        String   @default("America/New_York")
+  locale          String   @default("en-US")
+  currency        String   @default("USD")
+  brandingJson    String   @default("{}")
+  enabledModules  String   @default("[\"RENTAL_LICENSING\"]")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  jurisdictions   Jurisdiction[]
+  departments     Department[]
+  users           User[]
+  roles           Role[]
+  properties      Property[]
+  owners          PropertyOwner[]
+  applicationTypes ApplicationType[]
+  applications    Application[]
+  workflows       Workflow[]
+  workflowSteps   WorkflowStep[]
+  applicationDocuments ApplicationDocument[]
+  applicationStatusHistory ApplicationStatusHistory[]
+  licenses        License[]
+  inspections     Inspection[]
+  violations      Violation[]
+  notifications   Notification[]
+  feeSchedules    FeeSchedule[]
+  paymentRecords  PaymentRecord[]
+  policies        JurisdictionPolicy[]
+  aiReviews       AIReview[]
+  auditLogs       AuditLog[]
+}
+
+model Jurisdiction {
+  id         String   @id @default(cuid())
+  tenantId   String
+  name       String
+  type       String
+  countryCode String  @default("US")
+  regionCode String?
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  properties Property[]
+  policies   JurisdictionPolicy[]
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users     User[]
+  applicationTypes ApplicationType[]
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String?
+  departmentId String?
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String
+  isActive     Boolean  @default(true)
+  mfaEnabled   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  ownedProfiles PropertyOwner[]
+  assignedApplications Application[] @relation("AssignedApplications")
+  submittedApplications Application[] @relation("SubmittedApplications")
+  assignedInspections Inspection[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  @@index([tenantId, role])
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  tenantId    String?
+  key         String
+  name        String
+  description String
+  tenant      Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  @@unique([tenantId, key])
+}
+
+model Permission {
+  id          String @id @default(cuid())
+  key         String @unique
+  description String
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  @@id([roleId, permissionId])
+}
+
+model Property {
+  id             String   @id @default(cuid())
+  tenantId       String
+  jurisdictionId String
+  parcelNumber   String?
+  addressLine1   String
+  addressLine2   String?
+  city           String
+  region         String
+  postalCode     String
+  countryCode    String   @default("US")
+  propertyType   String
+  unitCount      Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  tenant         Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  jurisdiction   Jurisdiction @relation(fields: [jurisdictionId], references: [id])
+  owners         PropertyOwnership[]
+  applications   Application[]
+  licenses       License[]
+  inspections    Inspection[]
+  violations     Violation[]
+  @@unique([tenantId, parcelNumber])
+  @@index([tenantId, addressLine1, postalCode])
+}
+
+model PropertyOwner {
+  id          String   @id @default(cuid())
+  tenantId    String
+  userId      String?
+  displayName String
+  email       String
+  phone       String?
+  mailingAddress String?
+  createdAt   DateTime @default(now())
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  properties  PropertyOwnership[]
+  @@index([tenantId, email])
+}
+
+model PropertyOwnership {
+  propertyId String
+  ownerId    String
+  isPrimary  Boolean @default(false)
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  owner      PropertyOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  @@id([propertyId, ownerId])
+}
+
+model ApplicationType {
+  id            String   @id @default(cuid())
+  tenantId      String
+  departmentId  String
+  workflowId    String?
+  name          String
+  code          String
+  module        String   @default("RENTAL_LICENSING")
+  formSchemaJson String
+  requirementsJson String
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department    Department @relation(fields: [departmentId], references: [id])
+  workflow      Workflow? @relation(fields: [workflowId], references: [id])
+  applications  Application[]
+  feeSchedules  FeeSchedule[]
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+}
+
+model Application {
+  id                String   @id @default(cuid())
+  tenantId          String
+  applicationTypeId String
+  propertyId        String
+  submittedById     String
+  assignedToId      String?
+  referenceNumber   String
+  status            String   @default("DRAFT")
+  formDataJson      String
+  submittedAt       DateTime?
+  decidedAt         DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  applicationType   ApplicationType @relation(fields: [applicationTypeId], references: [id])
+  property          Property @relation(fields: [propertyId], references: [id])
+  submittedBy       User @relation("SubmittedApplications", fields: [submittedById], references: [id])
+  assignedTo        User? @relation("AssignedApplications", fields: [assignedToId], references: [id])
+  documents         ApplicationDocument[]
+  statusHistory     ApplicationStatusHistory[]
+  licenses          License[]
+  inspections       Inspection[]
+  fees              PaymentRecord[]
+  aiReviews         AIReview[]
+  @@unique([tenantId, referenceNumber])
+  @@index([tenantId, status, updatedAt])
+  @@index([tenantId, assignedToId])
+}
+
+model ApplicationDocument {
+  id            String   @id @default(cuid())
+  tenantId      String
+  applicationId String
+  name          String
+  category      String
+  storageKey    String
+  mimeType      String
+  sizeBytes     Int
+  scanStatus    String   @default("PENDING")
+  createdAt     DateTime @default(now())
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  aiReviews     AIReview[]
+  @@index([tenantId, applicationId])
+}
+
+model ApplicationStatusHistory {
+  id            String   @id @default(cuid())
+  tenantId      String
+  applicationId String
+  fromStatus    String?
+  toStatus      String
+  note          String?
+  changedById   String
+  createdAt     DateTime @default(now())
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  @@index([tenantId, applicationId, createdAt])
+}
+
+model Workflow {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  module    String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  steps     WorkflowStep[]
+  applicationTypes ApplicationType[]
+  @@unique([tenantId, name])
+}
+
+model WorkflowStep {
+  id          String @id @default(cuid())
+  tenantId    String
+  workflowId  String
+  key         String
+  name        String
+  sequence    Int
+  allowedRolesJson String
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workflow    Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  @@unique([workflowId, key])
+  @@index([tenantId, workflowId, sequence])
+}
+
+model License {
+  id            String   @id @default(cuid())
+  tenantId      String
+  applicationId String
+  propertyId    String
+  licenseNumber String
+  status        String   @default("ACTIVE")
+  issuedAt      DateTime
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id])
+  property      Property @relation(fields: [propertyId], references: [id])
+  @@unique([tenantId, licenseNumber])
+  @@index([tenantId, status, expiresAt])
+}
+
+model Inspection {
+  id            String   @id @default(cuid())
+  tenantId      String
+  applicationId String?
+  propertyId    String
+  inspectorId   String?
+  status        String   @default("SCHEDULED")
+  scheduledAt   DateTime?
+  completedAt   DateTime?
+  checklistJson String   @default("[]")
+  result        String?
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application   Application? @relation(fields: [applicationId], references: [id])
+  property      Property @relation(fields: [propertyId], references: [id])
+  inspector     User? @relation(fields: [inspectorId], references: [id])
+  @@index([tenantId, status, scheduledAt])
+}
+
+model Violation {
+  id          String   @id @default(cuid())
+  tenantId    String
+  propertyId  String
+  code        String
+  description String
+  status      String   @default("OPEN")
+  dueAt       DateTime?
+  resolvedAt  DateTime?
+  createdAt   DateTime @default(now())
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  property    Property @relation(fields: [propertyId], references: [id])
+  @@index([tenantId, status, dueAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  channel   String
+  subject   String
+  body      String
+  status    String   @default("PENDING")
+  sentAt    DateTime?
+  createdAt DateTime @default(now())
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([tenantId, userId, status])
+}
+
+model FeeSchedule {
+  id                String   @id @default(cuid())
+  tenantId          String
+  applicationTypeId String
+  name              String
+  amountMinor       Int
+  currency          String
+  effectiveFrom     DateTime
+  effectiveTo       DateTime?
+  tenant            Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  applicationType   ApplicationType @relation(fields: [applicationTypeId], references: [id])
+  @@index([tenantId, applicationTypeId, effectiveFrom])
+}
+
+model PaymentRecord {
+  id            String   @id @default(cuid())
+  tenantId      String
+  applicationId String
+  amountMinor   Int
+  currency      String
+  status        String
+  externalReference String?
+  createdAt     DateTime @default(now())
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id])
+  @@index([tenantId, applicationId, status])
+}
+
+model JurisdictionPolicy {
+  id             String   @id @default(cuid())
+  tenantId       String
+  jurisdictionId String
+  title          String
+  citation       String
+  sourceUrl      String?
+  content        String
+  effectiveAt    DateTime?
+  verifiedAt     DateTime?
+  createdAt      DateTime @default(now())
+  tenant         Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  jurisdiction   Jurisdiction @relation(fields: [jurisdictionId], references: [id])
+  @@unique([tenantId, citation])
+  @@index([tenantId, jurisdictionId])
+}
+
+model AIReview {
+  id            String   @id @default(cuid())
+  tenantId      String
+  applicationId String
+  documentId    String?
+  provider      String
+  model         String
+  promptVersion String
+  status        String
+  summary       String
+  factsJson     String
+  suggestionsJson String
+  sourcesJson   String
+  humanDecision String?
+  reviewedById  String?
+  createdAt     DateTime @default(now())
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  document      ApplicationDocument? @relation(fields: [documentId], references: [id])
+  @@index([tenantId, applicationId, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  tenantId     String?
+  actorId      String?
+  action       String
+  resourceType String
+  resourceId   String
+  metadataJson String   @default("{}")
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+  tenant       Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  actor        User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  @@index([tenantId, createdAt])
+  @@index([resourceType, resourceId])
+}
