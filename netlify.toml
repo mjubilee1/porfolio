@@ -1,8 +1,0 @@
-[build]
-  command = "yarn build"
-  publish = "build"
-
-[build.environment]
-  NODE_VERSION = "20"
-  TSC_COMPILE_ON_ERROR = "true"
-  DISABLE_ESLINT_PLUGIN = "true"

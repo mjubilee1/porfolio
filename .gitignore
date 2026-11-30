@@ -1,3 +1,11 @@
 .yarn
 build
 node_modules
+.next
+.env
+.env.local
+*.db
+*.db-journal
+coverage
+uploads
+*.tsbuildinfo
